@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Монетный двор</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;touch-action:manipulation}
+body{font:16px "Trebuchet MS",Verdana,sans-serif;background:radial-gradient(circle at 50% 40%,#2d5b73,#132b3c);color:#fff6dc}
+#app{height:100%;max-width:900px;margin:auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px}
+button{font:inherit;color:#20303a;background:#ffd874;border:0;border-bottom:4px solid #b98a2c;border-radius:12px;padding:8px 14px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+#top{width:100%;display:flex;justify-content:space-between}
+#count{font-size:clamp(28px,8vmin,52px);font-weight:bold}
+#stage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;position:relative;touch-action:none}
+#coin{height:100%;max-height:340px;max-width:90%;aspect-ratio:1;background:none;border:0;padding:0;border-radius:50%;transition:transform .07s}
+#coin.hit{transform:scale(.93)}
+#coin svg{width:100%;height:100%;display:block;filter:drop-shadow(0 8px 10px #0008)}
+.fly{position:absolute;pointer-events:none;font-size:24px;font-weight:bold;animation:up .7s forwards}
+@keyframes up{to{transform:translateY(-70px);opacity:0}}
+#nav b{font-size:16px}
+#nav{width:100%}
+#store{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;flex:none}
+.card{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px;font-size:clamp(9px,2.7vw,12px);line-height:1.15;overflow:hidden;overflow-wrap:anywhere}
+.card b{min-height:2.3em}
+.card em{font-style:normal;font-size:1.3em;font-weight:bold}
+.box,#pause{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:16px;text-align:center}
+#goods{display:grid;gap:8px}#goods img{height:16px;vertical-align:middle}
+.box>div,#pause div{background:#fff6dc;color:#20303a;border-radius:14px;padding:20px;max-width:340px;display:grid;gap:12px}
+@media(max-height:520px){#app{gap:2px;padding:4px}#count{font-size:24px}button{padding:4px 10px}#nav{display:none}#store{grid-template-columns:repeat(8,minmax(0,1fr))}.card{padding:2px;font-size:clamp(8px,1.4vw,11px)}}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="top"><button id="snd"></button><button id="buy" hidden></button><button id="menu"></button></div>
+<div id="count"></div>
+<div id="rate"></div>
+<button id="boost"></button>
+<div id="stage"><button id="coin"></button></div>
+<div id="nav"><b id="shop"></b></div>
+<div id="store"></div>
+</div>
+<div id="shopbox" class="box"><div><b id="btitle"></b><div id="goods"></div><button id="bclose"></button></div></div>
+<div id="pause"><div><b id="ptitle"></b><p id="help"></p><button id="resume"></button></div></div>
+<script>
+const $=id=>document.getElementById(id);
+// [ru, en, базовая цена, за клик, в секунду]
+const UP=[
+["Крепкий палец","Strong finger",15,1,0],["Копилка","Piggy bank",60,0,1],
+["Молоток чеканщика","Minting hammer",300,5,0],["Станок","Press",900,0,10],
+["Литейная","Foundry",6000,40,0],["Шахта","Mine",15000,0,100],
+["Банк","Bank",120000,0,600],["Монетный двор","Royal mint",1000000,500,4000]];
+// материалы монеты: свет, тень
+const MAT=[["#e59a6a","#9a4f26"],["#d9a84e","#8a6420"],["#e8eef2","#8796a1"],["#ffe27a","#c48a10"],["#c9f3ff","#4aa3c4"],["#b7f5b0","#2f8f4e"],["#ffb3b8","#b52f4a"],["#dcc2ff","#6d45b5"],["#8b93a7","#232838"],["#fff3fb","#d55fb0"]];
+const SIGN=["1","5","★","♛","♦","☀","∞"];
+const T={ru:{title:"Монетный двор",coins:" монет",sec:" в секунду, ",click:" за клик",on:"Звук: вкл",off:"Звук: выкл",menu:"Пауза",resume:"Продолжить",shop:"Улучшения",help:"Нажимайте на монету и покупайте улучшения. Каждое улучшение меняет монету.",boost:"▶ x2 на 60 секунд за рекламу",active:"x2 ещё ",c:" к клику",s:" в секунду"},
+en:{title:"Mint Clicker",coins:" coins",sec:" per second, ",click:" per click",on:"Sound: on",off:"Sound: off",menu:"Pause",resume:"Resume",shop:"Upgrades",help:"Tap the coin and buy upgrades. Every upgrade changes the coin.",boost:"▶ x2 for 60 seconds for an ad",active:"x2 for ",c:" per click",s:" per second"}};
+let S={c:0,n:UP.map(()=>0),s:true,t:0},L=T.ru,li=0,sdk=null,player=null,boost=0,dirty=false,booted=false,playing=false,actx=null,shown=-1;
+const stops=new Set(),own={};
+let catalog=[];
+const ITEMS={no_ads:["Отключить всю рекламу (x2 без видео)","Remove all ads (x2 without video)"],double:["Доход x2 навсегда","Double income forever"],coins:["Мешок монет: доход за час, минимум 10K","Coin bag: one hour of income, at least 10K"]};
+function goods(){
+ $("goods").innerHTML="";
+ catalog.filter(p=>ITEMS[p.id]).forEach(p=>{
+  const b=document.createElement("button");
+  b.disabled=!!own[p.id];
+  b.textContent=ITEMS[p.id][0]+": "+(own[p.id]?"куплено":p.formattedPrice);
+  b.onclick=async()=>{
+   setStop("pay",true);
+   try{const res=await sdk.store.purchase({productId:p.id});if(res.success)await grant(res.purchase)}catch(e){console.warn(e)}
+   setStop("pay",false);
+  };
+  $("goods").appendChild(b);
+ });
+}
+async function grant(p){
+ if(p.productId==="coins"){
+  S.done=S.done||[];
+  if(!S.done.includes(p.purchaseId)){
+   S.c+=Math.max(10000,perSec()*3600);S.done=S.done.slice(-20).concat(p.purchaseId);
+  }
+  save();sdk.storage.set("mint",S);
+  if((await sdk.storage.flush()).success)await sdk.store.consumePurchase(p.purchaseId);
+ }else own[p.productId]=true;
+ goods();render();
+}
+const fmt=v=>{v=Math.floor(v);const u=["","K","M","B","T","Qa"];let i=0;while(v>=1000&&i<5){v/=1000;i++}return i?v.toFixed(v<100?1:0)+u[i]:v};
+const mult=()=>(boost>0?2:1)*(own.double?2:1);
+const perClick=()=>(1+UP.reduce((a,u,i)=>a+u[3]*S.n[i],0))*mult();
+const perSec=()=>UP.reduce((a,u,i)=>a+u[4]*S.n[i],0)*mult();
+const price=i=>Math.ceil(UP[i][2]*Math.pow(1.15,S.n[i]));
+function coin(){
+ const lv=S.n.reduce((a,b)=>a+b,0);
+ if(lv===shown)return;shown=lv;
+ const [a,b]=MAT[lv%MAT.length],dots=8+lv%29;
+ let d="";
+ for(let i=0;i<dots;i++){const g=i/dots*2*Math.PI;d+=`<circle cx="${100+82*Math.cos(g)}" cy="${100+82*Math.sin(g)}" r="4" fill="${a}"/>`}
+ $("coin").innerHTML=`<svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="96" fill="${b}"/>${d}<circle cx="100" cy="100" r="70" fill="${a}" stroke="#fff8" stroke-width="${2+Math.floor(lv/10)%6}"/><text x="100" y="128" text-anchor="middle" font-size="84" font-weight="bold" fill="${b}">${SIGN[Math.floor(lv/5)%SIGN.length]}</text></svg>`;
+}
+function render(){
+ $("count").textContent=fmt(S.c)+L.coins;
+ $("rate").textContent=fmt(perSec())+L.sec+fmt(perClick())+L.click;
+ $("snd").textContent=S.s?L.on:L.off;
+ $("boost").textContent=boost>0?L.active+Math.ceil(boost)+" s":own.no_ads?(li?"x2 for 60 seconds":"x2 на 60 секунд"):L.boost;
+ $("boost").disabled=boost>0||!sdk;
+ [...$("store").children].forEach((b,i)=>{
+  const u=UP[i];
+  b.disabled=S.c<price(i);
+  b.children[0].textContent=S.n[i];
+  b.children[1].textContent=u[li];
+  b.children[2].textContent=u[3]?"+"+fmt(u[3])+L.c:"+"+fmt(u[4])+L.s;
+  b.children[3].textContent=fmt(price(i));
+ });
+ coin();
+}
+function setStop(r,on){
+ on?stops.add(r):stops.delete(r);
+ const now=booted&&!stops.size;
+ if(now===playing)return;
+ playing=now;
+ if(actx)now?actx.resume():actx.suspend();
+}
+function beep(f){
+ if(!S.s||!playing)return;
+ actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+ actx.resume();
+ const o=actx.createOscillator(),g=actx.createGain(),t=actx.currentTime;
+ o.frequency.value=f;g.gain.value=.07;g.gain.exponentialRampToValueAtTime(.001,t+.1);
+ o.connect(g);g.connect(actx.destination);o.start();o.stop(t+.1);
+}
+function save(){S.t=Date.now();dirty=true;try{localStorage.setItem("mint",JSON.stringify(S))}catch(e){}}
+function cloud(){if(dirty&&sdk){dirty=false;sdk.storage.set("mint",S)}}
+function hit(x,y){
+ if(!playing)return;
+ const v=perClick();S.c+=v;beep(700);save();render();
+ $("coin").classList.add("hit");setTimeout(()=>$("coin").classList.remove("hit"),70);
+ const r=$("stage").getBoundingClientRect(),f=document.createElement("span");
+ f.className="fly";f.textContent="+"+fmt(v);
+ f.style.left=(x?x-r.left:r.width/2)+"px";f.style.top=(y?y-r.top-20:r.height/2)+"px";
+ $("stage").appendChild(f);setTimeout(()=>f.remove(),700);
+}
+$("coin").addEventListener("pointerdown",e=>hit(e.clientX,e.clientY));
+document.addEventListener("keydown",e=>{if((e.code==="Space"||e.code==="Enter")&&!e.repeat){e.preventDefault();hit()}});
+UP.forEach((u,i)=>{
+ const b=document.createElement("button");b.className="card";b.innerHTML="<em></em><b></b><span></span><strong></strong>";
+ b.onclick=()=>{const p=price(i);if(S.c>=p){S.c-=p;S.n[i]++;beep(1100);save();render()}};
+ $("store").appendChild(b);
+});
+$("snd").onclick=()=>{S.s=!S.s;save();render()};
+$("menu").onclick=()=>{setStop("menu",true);$("pause").style.display="flex";cloud()};
+async function ad(kind){
+ if(kind==="rewarded"&&own.no_ads){boost=60;render();return}
+ if(!sdk||own.no_ads)return;
+ setStop("ad",true);
+ try{
+  const a=sdk.ads[kind];
+  if(await a.canShow()){const res=await a.show();if(res.reward)boost=60}
+ }catch(e){console.warn(e)}
+ setStop("ad",false);render();
+}
+$("buy").onclick=()=>{setStop("shop",true);goods();$("shopbox").style.display="flex"};
+$("bclose").onclick=()=>{$("shopbox").style.display="none";setStop("shop",false)};
+$("boost").onclick=()=>ad("rewarded");
+$("resume").onclick=()=>{$("pause").style.display="none";setStop("menu",false);ad("fullscreen")};
+document.addEventListener("contextmenu",e=>e.preventDefault());
+document.addEventListener("visibilitychange",()=>{setStop("hidden",document.hidden);if(document.hidden){save();cloud();sdk?.storage.flush()}});
+let last=performance.now();
+function tick(){
+ const now=performance.now(),d=(now-last)/1000;last=now;
+ if(!playing)return;
+ S.c+=perSec()*d;boost=Math.max(0,boost-d);save();render();
+}
+function loadSdk(){
+ return new Promise((ok,fail)=>{
+  const e=document.createElement("script");
+  e.src="https://games.pikabu.ru/sdk/sdk.js";e.onload=ok;e.onerror=fail;
+  document.head.appendChild(e);setTimeout(fail,8000);
+ }).then(()=>Promise.race([PkbSDK.init(),new Promise((ok,fail)=>setTimeout(fail,8000))]));
+}
+async function boot(){
+ let data=null,bought=[];
+ try{data=JSON.parse(localStorage.getItem("mint"))}catch(e){}
+ try{
+  sdk=await loadSdk();
+  const d=sdk.storage.get("mint");
+  if(d&&(!data||d.t>=data.t))data=d;
+  sdk.on("storageSaveError",reason=>{
+   if(reason!=="REVISION_CONFLICT")return;
+   setStop("conflict",true);$("help").textContent="Прогресс изменён на другом устройстве. Обновите страницу.";
+   $("resume").hidden=true;$("pause").style.display="flex";
+  });
+ }catch(e){console.warn("SDK недоступен",e)}
+ if(data){S=data;}
+ if(sdk)try{
+  catalog=await sdk.store.getProducts();
+  bought=await sdk.store.getPurchases();
+  bought.forEach(p=>{if(p.productId!=="coins")own[p.productId]=true});
+ }catch(e){console.warn(e)}
+ if(data)S.c+=perSec()*Math.min(7200,Math.max(0,(Date.now()-S.t)/1000));
+ $("menu").textContent=L.menu;$("shop").textContent=L.shop;$("ptitle").textContent=L.title;$("help").textContent=L.help;$("resume").textContent=L.resume;
+ $("buy").textContent=$("btitle").textContent="Покупки";$("bclose").textContent="Закрыть";
+ $("buy").hidden=!catalog.length;
+ for(const p of bought)if(p.productId==="coins")try{await grant(p)}catch(e){console.warn(e)}
+ goods();render();
+ booted=true;last=performance.now();
+ sdk?.gameStarted();
+ setStop("hidden",document.hidden);
+ setInterval(tick,200);setInterval(cloud,5000);
+}
+boot();
+</script>
+</body>
+</html>
