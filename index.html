@@ -47,10 +47,10 @@ button:disabled{opacity:.45;cursor:default}
 const $=id=>document.getElementById(id);
 // [ru, en, базовая цена, за клик, в секунду]
 const UP=[
-["Крепкий палец","Strong finger",15,1,0],["Копилка","Piggy bank",60,0,1],
-["Молоток чеканщика","Minting hammer",300,5,0],["Станок","Press",900,0,10],
-["Литейная","Foundry",6000,40,0],["Шахта","Mine",15000,0,100],
-["Банк","Bank",120000,0,600],["Монетный двор","Royal mint",1000000,500,4000]];
+["Крепкий палец","Strong finger",25,1,0],["Копилка","Piggy bank",150,0,1],
+["Молоток чеканщика","Minting hammer",1500,5,0],["Станок","Press",8000,0,10],
+["Литейная","Foundry",80000,40,0],["Шахта","Mine",300000,0,100],
+["Банк","Bank",4000000,0,600],["Монетный двор","Royal mint",60000000,500,4000]];
 // материалы монеты: свет, тень
 const MAT=[["#e59a6a","#9a4f26"],["#d9a84e","#8a6420"],["#e8eef2","#8796a1"],["#ffe27a","#c48a10"],["#c9f3ff","#4aa3c4"],["#b7f5b0","#2f8f4e"],["#ffb3b8","#b52f4a"],["#dcc2ff","#6d45b5"],["#8b93a7","#232838"],["#fff3fb","#d55fb0"]];
 const SIGN=["1","5","★","♛","♦","☀","∞"];
@@ -89,7 +89,7 @@ const fmt=v=>{v=Math.floor(v);const u=["","K","M","B","T","Qa"];let i=0;while(v>
 const mult=()=>(boost>0?2:1)*(own.double?2:1);
 const perClick=()=>(1+UP.reduce((a,u,i)=>a+u[3]*S.n[i],0))*mult();
 const perSec=()=>UP.reduce((a,u,i)=>a+u[4]*S.n[i],0)*mult();
-const price=i=>Math.ceil(UP[i][2]*Math.pow(1.15,S.n[i]));
+const price=i=>Math.ceil(UP[i][2]*Math.pow(1.22,S.n[i]));
 function coin(){
  const lv=S.n.reduce((a,b)=>a+b,0);
  if(lv===shown)return;shown=lv;
